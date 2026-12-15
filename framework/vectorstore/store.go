@@ -127,6 +127,25 @@ type VectorStore interface {
 	Close(ctx context.Context, namespace string) error
 }
 
+// NamespaceDimensionChecker is implemented by stores that can tell, without creating or changing
+// anything, whether CreateNamespace would refuse a dimension for a namespace. CheckNamespaceDimension
+// returns an error wrapping ErrDimensionMismatch when the namespace already holds vectors of another
+// size, nil when it does not exist yet or its size matches, and any other error when the store could
+// not be read.
+type NamespaceDimensionChecker interface {
+	CheckNamespaceDimension(ctx context.Context, namespace string, dimension int) error
+}
+
+// CheckNamespaceDimension runs the store's NamespaceDimensionChecker, and answers nil for a store
+// that has none, so a caller can check a configuration before saving it without building anything.
+func CheckNamespaceDimension(ctx context.Context, store VectorStore, namespace string, dimension int) error {
+	checker, ok := store.(NamespaceDimensionChecker)
+	if !ok {
+		return nil
+	}
+	return checker.CheckNamespaceDimension(ctx, namespace, dimension)
+}
+
 // WithDisableScanFallback returns a derived context that tells vector stores not
 // to fall back to full scans when indexed search fails.
 func WithDisableScanFallback(ctx context.Context) context.Context {
