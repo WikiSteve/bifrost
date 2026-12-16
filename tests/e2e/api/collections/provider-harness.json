@@ -211676,6 +211676,63 @@
           }
         },
         {
+          "name": "deepseek/deepseek-v4-flash Responses stream preserves grouped tool calls - #8898",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Grouped tool calls keep distinct IDs and complete arguments', function () {",
+                  "  var text = pm.response.text();",
+                  "  pm.expect(pm.response.code, text).to.eql(200);",
+                  "  var events = text.split('\\n').filter(function (line) {",
+                  "    return line.indexOf('data:') === 0 && line.slice(5).trim() !== '[DONE]';",
+                  "  }).map(function (line) { return JSON.parse(line.slice(5)); });",
+                  "  var completed = events.filter(function (e) { return e.type === 'response.completed'; });",
+                  "  pm.expect(completed.length, text).to.eql(1);",
+                  "  var calls = completed[0].response.output.filter(function (item) { return item.type === 'function_call'; });",
+                  "  pm.expect(calls.length, text).to.eql(2);",
+                  "  pm.expect(calls[0].call_id === calls[1].call_id, text).to.eql(false);",
+                  "  var keys = calls.map(function (call) {",
+                  "    pm.expect(call.name).to.eql('lookup');",
+                  "    var args = events.filter(function (e) {",
+                  "      return e.type === 'response.function_call_arguments.delta' && e.item_id === call.id;",
+                  "    }).map(function (e) { return e.delta; }).join('');",
+                  "    pm.expect(args, text).to.eql(call.arguments);",
+                  "    return JSON.parse(args).key;",
+                  "  });",
+                  "  pm.expect(keys.sort()).to.eql(['alpha', 'beta']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"deepseek/deepseek-v4-flash\",\n  \"input\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Call lookup twice in parallel, once with key alpha and once with key beta. Return both tool calls in this turn.\"\n    }\n  ],\n  \"stream\": true,\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"name\": \"lookup\",\n      \"description\": \"Look up a record by key.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"key\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"key\"\n        ],\n        \"additionalProperties\": false\n      }\n    }\n  ],\n  \"tool_choice\": \"required\",\n  \"parallel_tool_calls\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/responses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "responses"
+              ]
+            }
+          }
+        },
+        {
           "name": "deepseek/deepseek-v4-flash responses stream reports served model",
           "event": [
             {

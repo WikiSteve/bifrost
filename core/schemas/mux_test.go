@@ -3153,3 +3153,44 @@ func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
 		t.Fatalf("chat entry = %+v", back)
 	}
 }
+
+func groupedChatTools() *BifrostChatResponse {
+	return &BifrostChatResponse{Choices: []BifrostResponseChoice{{ChatStreamResponseChoice: &ChatStreamResponseChoice{Delta: &ChatStreamResponseChoiceDelta{
+		ToolCalls: []ChatAssistantMessageToolCall{
+			{Index: 0, ID: Ptr("a"), Function: ChatAssistantMessageToolCallFunction{Name: Ptr("read")}},
+			{Index: 0, Function: ChatAssistantMessageToolCallFunction{Arguments: `{"k":`}},
+			{Index: 1, ID: Ptr("b"), Function: ChatAssistantMessageToolCallFunction{Name: Ptr("list"), Arguments: `{}`}},
+			{Index: 0, Function: ChatAssistantMessageToolCallFunction{Arguments: `1}`}},
+		},
+	}}}}}
+}
+
+func TestGroupedChatTools(t *testing.T) {
+	for _, orphan := range []bool{false, true} {
+		chunk := groupedChatTools()
+		if orphan {
+			chunk.Choices[0].Delta.ToolCalls = append([]ChatAssistantMessageToolCall{{Index: 9}}, chunk.Choices[0].Delta.ToolCalls...)
+		}
+		state := AcquireChatToResponsesStreamState()
+		events := chunk.ToBifrostResponsesStreamResponse(state)
+		got := map[string]string{}
+		for _, event := range events {
+			if string(event.Type) == "response.function_call_arguments.delta" {
+				got[*event.ItemID] += *event.Delta
+			}
+		}
+		ReleaseChatToResponsesStreamState(state)
+		if !reflect.DeepEqual(got, map[string]string{"a": `{"k":1}`, "b": "{}"}) {
+			t.Errorf("orphan=%v: argument deltas = %v", orphan, got)
+		}
+	}
+}
+
+func BenchmarkGroupedChatTools(b *testing.B) {
+	chunk := groupedChatTools()
+	for b.Loop() {
+		state := AcquireChatToResponsesStreamState()
+		chunk.ToBifrostResponsesStreamResponse(state)
+		ReleaseChatToResponsesStreamState(state)
+	}
+}

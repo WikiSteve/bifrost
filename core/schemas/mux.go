@@ -2383,10 +2383,9 @@ func (cr *BifrostChatResponse) ToBifrostResponsesStreamResponse(state *ChatToRes
 		state.TextItemHasContent = true
 	}
 
-	if len(delta.ToolCalls) > 0 {
-		// Tool call delta - handle function call arguments
-		toolCall := delta.ToolCalls[0] // Take first tool call
-		contentIndex := 1              // Tool calls use content_index:1
+	// A chunk may start a call and supply its arguments in a separate entry.
+	for _, toolCall := range delta.ToolCalls {
+		contentIndex := 1 // Tool calls use content_index:1
 
 		// Determine tool call ID: use ID if present, otherwise look up by index
 		var toolCallID string
@@ -2397,9 +2396,8 @@ func (cr *BifrostChatResponse) ToBifrostResponsesStreamResponse(state *ChatToRes
 			if id, exists := state.ToolCallIndexToID[toolCall.Index]; exists {
 				toolCallID = id
 			} else {
-				// No ID and no mapping found - skip this chunk
-				// This can happen if the stream is malformed or out of order
-				return responses
+				// An unknown index does not invalidate later entries in the same chunk.
+				continue
 			}
 		}
 
